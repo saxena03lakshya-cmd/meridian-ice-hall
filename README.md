@@ -1,5 +1,7 @@
 # Meridian Ice Hall prototype
 
+**[Open live preview](https://saxena03lakshya-cmd.github.io/meridian-ice-hall/)**
+
 Explore a fictional ice hockey event across 48 sections on two tiers, preview individual seats, or look around from centre ice. Availability and prices are sample data. The prototype ends at the preview.
 
 ## Run locally
@@ -10,7 +12,7 @@ npm --prefix frontend run build
 npm --prefix backend start
 ```
 
-Open http://127.0.0.1:4173. For frontend development, keep the backend running and use `npm --prefix frontend run dev`.
+Open `http://127.0.0.1:4173`. For frontend development, keep the backend running and use `npm --prefix frontend run dev`.
 
 - `frontend/` contains the responsive seat picker and procedural Three.js stadium.
 - `backend/` provides read-only event and seat data at `GET /api/event`, and serves the built frontend.

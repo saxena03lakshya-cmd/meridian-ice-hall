@@ -103,7 +103,7 @@ $('seat').addEventListener('change', (input) => {
 
 async function start() {
   try {
-    const response = await fetch('/api/event');
+    const response = await fetch('./api/event.json');
     if (!response.ok) throw new Error('Event request failed');
     event = await response.json();
     section = event.section;
