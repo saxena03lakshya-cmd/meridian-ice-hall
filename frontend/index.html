@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c131d">
+  <title>Meridian Stadium | Seat Preview</title>
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <main class="viewer">
+    <div id="scene" aria-label="Interactive 3D stadium"></div>
+    <header class="masthead">
+      <div class="wordmark"><span class="mark" aria-hidden="true"></span> Meridian Stadium</div>
+      <span class="match-date" id="event-date"></span>
+    </header>
+    <div class="match">
+      <div class="eyebrow" id="view-name">Stadium overview</div>
+      <h1 id="event-name">Meridian Stadium</h1>
+    </div>
+    <button class="pin" id="section-pin" type="button" hidden>W104 <span aria-hidden="true">↗</span></button>
+    <div class="tooltip" id="seat-tooltip" hidden></div>
+    <p id="scene-message" class="scene-message" role="status">Loading stadium…</p>
+    <footer class="hud">
+      <div>
+        <a href="#stadium" id="back" hidden>← Stadium overview</a>
+        <p id="description" aria-live="polite">West Stand</p>
+        <label id="section-picker" hidden>Browse sections <select id="section-select"></select></label>
+        <label id="seat-picker" hidden>Choose a seat <select id="seat"></select></label>
+        <noscript>Enable JavaScript to explore the stadium.</noscript>
+      </div>
+      <p class="instructions" id="instructions"></p>
+    </footer>
+  </main>
+  <script type="module" src="/main.js"></script>
+</body>
+</html>
