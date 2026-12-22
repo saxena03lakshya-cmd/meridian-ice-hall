@@ -382,6 +382,12 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
   }
   const crowd = createCrowd(crowdSeats, []);
   scene.add(crowd.group);
+  const marker = new T.Mesh(chair.shell, new T.MeshStandardMaterial({
+    color: '#ff4960', emissive: '#ff183d', emissiveIntensity: 1.3, roughness: .44,
+  }));
+  marker.scale.setScalar(1.023);
+  marker.visible = false;
+  scene.add(marker);
 
   const roof = new T.MeshStandardMaterial({
     color: '#555a59', roughness: .69, map: grain, bumpMap: grain, bumpScale: .035,
@@ -728,6 +734,7 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
   }
 
   function show(view, section = activeSection, seat, immediate = false) {
+    marker.visible = false;
     const previous = currentView;
     if (previous === 'section' || previous === 'preview') recolor(activeSection, false);
     activeSection = section;
@@ -848,5 +855,14 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
   show('overview', activeSection, undefined, true);
   new ResizeObserver(measure).observe(container);
 
-  return { show };
+  function markSeat(seat) {
+    const record = sectionModels.get(activeSection.id).bySeat.get(seat.id);
+    if (!record || currentView !== 'section') return;
+    marker.position.copy(record.p);
+    marker.rotation.y = Math.atan2(-record.inward.x, -record.inward.z);
+    marker.visible = true;
+    render();
+  }
+
+  return { show, markSeat };
 }

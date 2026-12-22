@@ -3,13 +3,16 @@ import { createStadium } from './stadium.js';
 
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let event;
 let stadium;
 let section;
 let view = 'overview';
 let price;
+let seatTimer;
 
 function update(nextView, seat) {
+  clearTimeout(seatTimer);
   view = nextView;
   const count = section.seats.filter(({ status }) => status === 'available').length;
   $('back').hidden = view === 'overview';
@@ -48,6 +51,19 @@ function update(nextView, seat) {
   stadium.show(view, section, seat);
 }
 
+function previewSeat(seat, focusBack = false) {
+  if (view !== 'section') return;
+  clearTimeout(seatTimer);
+  $('seat-tooltip').hidden = true;
+  $('seat').value = seat.id;
+  $('description').textContent = `Row ${seat.row} · Seat ${seat.number} · Opening view…`;
+  stadium.markSeat(seat);
+  seatTimer = setTimeout(() => {
+    update('preview', seat);
+    if (focusBack) $('back').focus();
+  }, reducedMotion.matches ? 320 : 1450);
+}
+
 function openSection(next, focus = false) {
   if (!next) return;
   section = next;
@@ -74,10 +90,7 @@ $('section-select').addEventListener('change', (input) => openSection(
 ));
 $('seat').addEventListener('change', (input) => {
   const seat = section.seats.find(({ id }) => id === input.target.value);
-  if (seat) {
-    update('preview', seat);
-    $('back').focus();
-  }
+  if (seat) previewSeat(seat, true);
 });
 
 async function start() {
@@ -98,7 +111,7 @@ async function start() {
     stadium = createStadium($('scene'), $('section-pin'), event, {
       onSection: openSection,
       onPitch: () => update('pitch'),
-      onSeat: (seat) => update('preview', seat),
+      onSeat: previewSeat,
       onHover(hit, x, y) {
         const tooltip = $('seat-tooltip');
         tooltip.hidden = !hit;
