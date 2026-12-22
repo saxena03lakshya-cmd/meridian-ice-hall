@@ -32,6 +32,8 @@ select { max-width: 100%; font: inherit; border: 1px solid #9db6c570; color: var
 .pin, .tooltip { transform: translate(-50%, calc(-100% - 9px)); background: #0b1622f2; color: var(--signal); border: 1px solid #8eeccfa8; letter-spacing: .09em; font: bold .78rem "Trebuchet MS", sans-serif; padding: 9px 12px; border-radius: 4px; white-space: nowrap; }
 .pin { cursor: pointer; }
 .pin:hover { background: var(--signal); color: #0b1622; }
+.pin-premium { border-color: #e6b873cc; color: #f7deb6; }
+.pin-premium:hover { background: #e6b873; color: #0b1622; }
 .tooltip { pointer-events: none; color: var(--paper); letter-spacing: 0; }
 .scene-message { inset: 45% 20px auto; text-align: center; pointer-events: none; }
 :focus-visible { outline: 2px solid var(--signal); outline-offset: 4px; }

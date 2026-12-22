@@ -109,6 +109,64 @@ export function standSeat(reflections) {
   };
 }
 
+export function premiumSeat(reflections) {
+  const cushionParts = [
+    new RoundedBoxGeometry(.54, .11, .50, 2, .035).translate(0, .41, -.04),
+    new RoundedBoxGeometry(.52, .48, .12, 2, .035).rotateX(-.12).translate(0, .68, .21),
+    new RoundedBoxGeometry(.40, .16, .11, 2, .035).rotateX(-.06).translate(0, .95, .235),
+  ];
+  const distantCushionParts = [
+    new T.BoxGeometry(.54, .11, .50).translate(0, .41, -.04),
+    new T.BoxGeometry(.52, .58, .12).translate(0, .72, .21),
+  ];
+  const frameParts = [
+    new T.CylinderGeometry(.045, .062, .34, 12).toNonIndexed().translate(0, .19, .02),
+    new RoundedBoxGeometry(.34, .03, .34, 1, .008).translate(0, .016, .02),
+    new RoundedBoxGeometry(.38, .035, .36, 1, .008).translate(0, .355, -.01),
+  ];
+  const distantFrameParts = [
+    new T.BoxGeometry(.10, .36, .10).translate(0, .18, .02),
+    new T.BoxGeometry(.34, .03, .34).translate(0, .016, .02),
+  ];
+  const fastenerParts = [];
+  for (const side of [-1, 1]) {
+    const x = side * .275;
+    cushionParts.push(
+      new RoundedBoxGeometry(.095, .25, .11, 2, .025).rotateX(-.12).translate(side * .23, .67, .17),
+      new RoundedBoxGeometry(.078, .052, .37, 2, .018).translate(x, .635, .01),
+    );
+    frameParts.push(
+      new RoundedBoxGeometry(.042, .24, .058, 1, .008).translate(x, .49, .15),
+      new RoundedBoxGeometry(.056, .03, .34, 1, .008).translate(x, .605, .01),
+    );
+    distantFrameParts.push(
+      new T.BoxGeometry(.055, .25, .055).translate(x, .49, .15),
+      new T.BoxGeometry(.075, .055, .36).translate(x, .625, .01),
+    );
+    fastenerParts.push(
+      new T.CylinderGeometry(.014, .014, .014, 8).translate(side * .11, .036, -.10),
+      new T.CylinderGeometry(.014, .014, .014, 8).translate(side * .11, .036, .14),
+    );
+  }
+  return {
+    shell: mergeParts(cushionParts),
+    distantShell: mergeParts(distantCushionParts),
+    frame: mergeParts(frameParts),
+    distantFrame: mergeParts(distantFrameParts),
+    fasteners: mergeParts(fastenerParts),
+    upholstery: new T.MeshPhysicalMaterial({
+      color: '#ffffff', roughness: .54, sheen: .45, sheenRoughness: .55, sheenColor: '#f3d8b8',
+      envMap: reflections, envMapIntensity: .54,
+    }),
+    finish: new T.MeshStandardMaterial({
+      color: '#6b5741', metalness: .58, roughness: .42, envMap: reflections, envMapIntensity: .55,
+    }),
+    zinc: new T.MeshStandardMaterial({
+      color: '#c2a67a', metalness: .66, roughness: .36, envMap: reflections, envMapIntensity: .58,
+    }),
+  };
+}
+
 export function addStandAisles(scene, { bowl, rowProfile, sectorWidth, sectors }) {
   const group = new T.Group();
   group.name = 'Stand aisles and handrails';

@@ -2,14 +2,16 @@ import * as T from 'three';
 import { createCrowd } from './crowd.js';
 import { addRink } from './rink.js';
 import { arenaDisplays, seatReflections } from './arena-details.js';
-import { addStandAisles, seatBadgeMaterial, seatBadges, standAisleLighting, standSeat } from './stand-details.js';
+import { addStandAisles, premiumSeat, seatBadgeMaterial, seatBadges, standAisleLighting, standSeat } from './stand-details.js';
 import { seatView } from './seat-view.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const TAU = Math.PI * 2;
 const WEST = Math.PI / 2;
+const EAST = Math.PI * 1.5;
 const SECTION_HALF = .078;
+const SUITE_HALF = .042;
 const SECTOR_WIDTH = TAU / 24;
 const ROW_DEPTH = 1.05;
 const ROW_RISE = .52;
@@ -19,7 +21,7 @@ function rowProfile(row) {
   return { depth: row * ROW_DEPTH + tierGap, height: 2.3 + row * ROW_RISE + tierGap };
 }
 
-export function createStadium(container, pin, event, { onSection, onRink, onSeat, onHover }) {
+export function createStadium(container, pins, event, { onSection, onRink, onSeat, onHover }) {
   const { sections, bowlRadii } = event;
   function bowl(angle, depth, y) {
     const power = (value) => Math.sign(value) * Math.abs(value) ** .68;
@@ -145,9 +147,10 @@ export function createStadium(container, pin, event, { onSection, onRink, onSeat
   const reflections = seatReflections(renderer);
   const rink = addRink(scene, reflections);
 
-  const sectionByTier = new Map(sections.map((section) => [
+  const sectionByTier = new Map(sections.filter((s) => !s.premium).map((section) => [
     section.sector + (section.tier === 'Upper tier' ? 24 : 0), section,
   ]));
+  const premiumSection = sections.find((s) => s.premium);
   const sectionModels = new Map(sections.map((section) => [section.id, { section, records: [] }]));
   const crowdSeats = [];
   for (let row = 0; row < 19; row++) {
@@ -190,12 +193,39 @@ export function createStadium(container, pin, event, { onSection, onRink, onSeat
     }
   }
 
+  if (premiumSection) {
+    const suiteRows = [
+      { physicalRow: 0, depth: 11.68, y: 7.78 },
+      { physicalRow: 1, depth: 12.52, y: 8.20 },
+    ];
+    for (const { physicalRow, depth, y } of suiteRows) {
+      const start = EAST - .015;
+      const end = EAST + .015;
+      const path = new T.CatmullRomCurve3(Array.from({ length: 7 }, (_, i) =>
+        bowl(T.MathUtils.lerp(start, end, i / 6), depth, y)));
+      for (const seat of premiumSection.seats) {
+        if (seat.physicalRow !== physicalRow) continue;
+        const location = (seat.number - .5) / premiumSection.seatsPerRow;
+        const p = path.getPointAt(location);
+        const tangent = path.getTangentAt(location);
+        const inward = new T.Vector3(tangent.z, 0, -tangent.x).normalize();
+        if (inward.dot(p) > 0) inward.negate();
+        const tint = seat.status === 'unavailable' ? '#583428' : '#734533';
+        const record = { p, inward, tint, seat };
+        sectionModels.get(premiumSection.id).records.push(record);
+        if (seat.status === 'unavailable') crowdSeats.push(record);
+      }
+    }
+  }
+
   const chair = standSeat(reflections);
+  const execChair = premiumSeat(reflections);
   const badgeMaterial = seatBadgeMaterial();
-  function chairs(records) {
-    const shells = new T.InstancedMesh(chair.distantShell, chair.plastic, records.length);
-    const mounts = new T.InstancedMesh(chair.distantFrame, chair.finish, records.length);
-    const fasteners = new T.InstancedMesh(chair.fasteners, chair.zinc, records.length);
+  function chairs(records, spec) {
+    const mat = spec.upholstery || spec.plastic;
+    const shells = new T.InstancedMesh(spec.distantShell, mat, records.length);
+    const mounts = new T.InstancedMesh(spec.distantFrame, spec.finish, records.length);
+    const fasteners = new T.InstancedMesh(spec.fasteners, spec.zinc, records.length);
     records.forEach(({ p, inward, tint }, index) => {
       dummy.position.copy(p);
       dummy.rotation.set(0, Math.atan2(-inward.x, -inward.z), 0);
@@ -218,7 +248,9 @@ export function createStadium(container, pin, event, { onSection, onRink, onSeat
   const sectionHits = [];
   for (const model of sectionModels.values()) {
     const { section, records } = model;
-    const { shells, mounts, fasteners } = chairs(records);
+    const spec = section.premium ? execChair : chair;
+    const { shells, mounts, fasteners } = chairs(records, spec);
+    model.chairSpec = spec;
     model.chairs = shells;
     model.mounts = mounts;
     model.fasteners = fasteners;
@@ -226,6 +258,16 @@ export function createStadium(container, pin, event, { onSection, onRink, onSeat
     model.badges.visible = false;
     scene.add(model.badges);
     model.bySeat = new Map(records.map((record) => [record.seat.id, record]));
+    if (section.premium) {
+      model.center = bowl(EAST, 12.1, 8.2);
+      model.detailed = false;
+      const suiteDeckHit = new T.Mesh(stripGeometry(11.15, 12.64, 7.75, 9.5, EAST - SUITE_HALF, EAST + SUITE_HALF), pickMaterial);
+      suiteDeckHit.userData.section = section;
+      const suiteFrontHit = new T.Mesh(stripGeometry(11.18, 11.18, 7.75, 9.45, EAST - SUITE_HALF, EAST + SUITE_HALF), pickMaterial);
+      suiteFrontHit.userData.section = section;
+      sectionHits.push(suiteDeckHit, suiteFrontHit);
+      continue;
+    }
     const angle = section.sector * SECTOR_WIDTH;
     const upper = section.tier === 'Upper tier';
     model.center = bowl(angle, upper ? 17 : 5, upper ? 12.9 : 5.2);
@@ -288,9 +330,71 @@ export function createStadium(container, pin, event, { onSection, onRink, onSeat
   const concourseFrame = material('#474038');
   for (let bay = 0; bay < 104; bay++) {
     const angle = (bay + .5) / 104 * TAU;
-    radialBlock(bay % 9 === 0 ? concourseFrame : bayLight, angle, 12.88, 8.46, 2.28, 1.08, .12);
-    radialBlock(steel, angle + .023, 12.72, 8.46, .16, 1.25, .26);
+    if (!premiumSection || bay < 77 || bay > 78) {
+      radialBlock(bay % 9 === 0 ? concourseFrame : bayLight, angle, 12.88, 8.46, 2.28, 1.08, .12);
+      radialBlock(steel, angle + .023, 12.72, 8.46, .16, 1.25, .26);
+    }
     if (bay % 2 === 0) radialBlock(bayLight, angle, 24.15, 5.3, 2.34, 1.32, .14);
+  }
+
+  if (premiumSection) {
+    const suiteCarpet = material('#2c2420');
+    const suiteWood = new T.MeshStandardMaterial({ color: '#4c3224', roughness: .62, envMap: reflections, envMapIntensity: .4 });
+    const suiteBrass = new T.MeshStandardMaterial({ color: '#cfa366', metalness: .68, roughness: .34, envMap: reflections, envMapIntensity: .65 });
+    const suiteGlow = new T.MeshBasicMaterial({ color: '#ffcf8b', toneMapped: false });
+    const suiteGlass = new T.MeshPhysicalMaterial({
+      color: '#f0e5d1', transparent: true, opacity: .16, roughness: .18,
+      metalness: .1, side: T.DoubleSide, depthWrite: false, envMap: reflections,
+    });
+    // Grounded suite carpet, Row 2 riser, and warm walnut backdrop
+    strip(suiteCarpet, 11.15, 13.05, 7.77, 7.77, EAST - SUITE_HALF, EAST + SUITE_HALF);
+    strip(suiteWood, 12.16, 13.05, 8.20, 8.20, EAST - SUITE_HALF, EAST + SUITE_HALF);
+    strip(suiteWood, 12.16, 12.16, 7.77, 8.20, EAST - SUITE_HALF, EAST + SUITE_HALF);
+    strip(suiteGlow, 12.15, 12.15, 8.15, 8.19, EAST - SUITE_HALF + .004, EAST + SUITE_HALF - .004);
+    strip(suiteWood, 12.96, 12.96, 7.77, 9.35, EAST - SUITE_HALF, EAST + SUITE_HALF);
+    strip(suiteGlow, 12.93, 12.93, 8.65, 8.85, EAST - SUITE_HALF + .008, EAST + SUITE_HALF - .008);
+    // Low front balustrade with unobstructed clear glass guard and brass handrail
+    strip(suiteWood, 11.15, 11.27, 7.75, 8.08, EAST - SUITE_HALF, EAST + SUITE_HALF);
+    strip(suiteWood, 11.15, 11.15, 7.75, 8.08, EAST - SUITE_HALF, EAST + SUITE_HALF);
+    strip(suiteBrass, 11.15, 11.27, 8.08, 8.08, EAST - SUITE_HALF, EAST + SUITE_HALF);
+    strip(suiteGlass, 11.20, 11.20, 8.08, 8.41, EAST - SUITE_HALF, EAST + SUITE_HALF);
+    strip(suiteBrass, 11.18, 11.22, 8.41, 8.44, EAST - SUITE_HALF, EAST + SUITE_HALF);
+    strip(suiteBrass, 11.18, 11.18, 8.41, 8.44, EAST - SUITE_HALF, EAST + SUITE_HALF);
+    // Suite end piers and rail end-stanchions (no center posts in front of seats)
+    for (const side of [-1, 1]) {
+      const edge = EAST + side * SUITE_HALF;
+      radialBlock(suiteWood, edge, 12.10, 8.60, .24, 1.72, 1.92);
+      radialBlock(suiteBrass, edge - side * .004, 11.20, 8.26, .06, .38, .06);
+    }
+    // Architectural suite fascia label inside the 3D bowl
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 512;
+    signCanvas.height = 96;
+    const signInk = signCanvas.getContext('2d');
+    signInk.fillStyle = '#1b1411';
+    signInk.fillRect(0, 0, 512, 96);
+    signInk.strokeStyle = '#d7a967';
+    signInk.lineWidth = 4;
+    signInk.strokeRect(4, 4, 504, 88);
+    signInk.fillStyle = '#f5dfb8';
+    signInk.font = 'bold 28px sans-serif';
+    signInk.textAlign = 'center';
+    signInk.textBaseline = 'middle';
+    signInk.fillText('CENTRE ICE SUITE  ·  VIP1', 256, 48);
+    const signTex = new T.CanvasTexture(signCanvas);
+    signTex.colorSpace = T.SRGBColorSpace;
+    const signMesh = new T.Mesh(
+      new T.PlaneGeometry(3.8, .54),
+      new T.MeshBasicMaterial({ map: signTex, toneMapped: false }),
+    );
+    const signPos = bowl(EAST, 12.55, 9.74);
+    signMesh.position.copy(signPos);
+    signMesh.lookAt(0, signPos.y, 0);
+    scene.add(signMesh);
+    // Subtle warm executive lounge lighting
+    const suiteWarmLight = new T.PointLight('#ffbd73', 18, 13, 1.5);
+    suiteWarmLight.position.copy(bowl(EAST, 12.1, 9.15));
+    scene.add(suiteWarmLight);
   }
 
   const benchRail = material('#153456');
@@ -394,6 +498,7 @@ export function createStadium(container, pin, event, { onSection, onRink, onSeat
   controls.rotateSpeed = .55;
   const focus = controls.target;
   const pinPoint = bowl(WEST, 6.2, 8);
+  const premiumPinPoint = bowl(EAST, 12.1, 9.65);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const ray = new T.Raycaster();
   const pointer = new T.Vector2();
@@ -434,19 +539,22 @@ export function createStadium(container, pin, event, { onSection, onRink, onSeat
       const close = active || (groundView() && camera.position.distanceToSquared(model.center) < distance ** 2);
       if (close === model.detailed) continue;
       model.detailed = close;
-      model.chairs.geometry = close ? chair.shell : chair.distantShell;
-      model.mounts.geometry = close ? chair.frame : chair.distantFrame;
+      model.chairs.geometry = close ? model.chairSpec.shell : model.chairSpec.distantShell;
+      model.mounts.geometry = close ? model.chairSpec.frame : model.chairSpec.distantFrame;
       model.fasteners.visible = model.badges.visible = close;
     }
     ceiling.visible = groundView() && camera.position.y < 21.8;
     scoreboard.visible = currentView !== 'section';
     renderer.render(scene, camera);
-    const projected = pinPoint.clone().project(camera);
-    pin.hidden = currentView !== 'overview' || projected.z >= 1 ||
-      Math.abs(projected.x) > .88 || Math.abs(projected.y) > .76;
-    if (!pin.hidden) {
-      pin.style.left = (projected.x + 1) * 50 + '%';
-      pin.style.top = (1 - projected.y) * 50 + '%';
+    for (const [el, point] of [[pins.sectionPin, pinPoint], [pins.premiumPin, premiumPinPoint]]) {
+      if (!el) continue;
+      const projected = point.clone().project(camera);
+      el.hidden = currentView !== 'overview' || projected.z >= 1 ||
+        Math.abs(projected.x) > .88 || Math.abs(projected.y) > .76;
+      if (!el.hidden) {
+        el.style.left = (projected.x + 1) * 50 + '%';
+        el.style.top = (1 - projected.y) * 50 + '%';
+      }
     }
   }
 
@@ -459,6 +567,13 @@ export function createStadium(container, pin, event, { onSection, onRink, onSeat
     if (view === 'rink') return [new T.Vector3(0, 1.7, 0), new T.Vector3(28, 5.2, 0)];
     const angle = activeSection.sector * SECTOR_WIDTH;
     if (view === 'section') {
+      if (activeSection.premium) {
+        const target = bowl(EAST, 12.15, 8.35);
+        const inside = new T.Vector3(target.x, 0, target.z).normalize();
+        const eye = target.clone().addScaledVector(inside, -13 - (1 - narrow) * 18);
+        eye.y = target.y + 5.4;
+        return [eye, target];
+      }
       const upper = activeSection.tier === 'Upper tier';
       const target = bowl(angle, upper ? 17 : 5, upper ? 12.9 : 5.2);
       const inside = new T.Vector3(target.x, 0, target.z).normalize();
@@ -508,8 +623,9 @@ export function createStadium(container, pin, event, { onSection, onRink, onSeat
 
   function recolor(section, active, selected) {
     const model = sectionModels.get(section.id);
+    const activeColor = section.premium ? '#f2e5ce' : '#dce5e9';
     model.records.forEach(({ seat, tint }, index) => {
-      const color = seat.id === selected?.id ? '#a52f46' : active && seat.status === 'available' ? '#dce5e9' : tint;
+      const color = seat.id === selected?.id ? '#a52f46' : active && seat.status === 'available' ? activeColor : tint;
       model.chairs.setColorAt(index, new T.Color(color));
     });
     model.chairs.instanceColor.needsUpdate = true;
@@ -521,7 +637,7 @@ export function createStadium(container, pin, event, { onSection, onRink, onSeat
     if (previous === 'section' || previous === 'preview') recolor(activeSection, false);
     activeSection = section;
     currentView = view;
-    lightAisles(view === 'section' || view === 'preview' ? section : null);
+    lightAisles(view === 'section' || view === 'preview' ? (section.premium ? null : section) : null);
     if (view === 'section') recolor(activeSection, true);
     if (view === 'preview') recolor(activeSection, false, seat);
     crowd.group.visible = groundView();
@@ -640,6 +756,7 @@ export function createStadium(container, pin, event, { onSection, onRink, onSeat
   function markSeat(seat) {
     const record = sectionModels.get(activeSection.id).bySeat.get(seat.id);
     if (!record || currentView !== 'section') return;
+    marker.geometry = activeSection.premium ? execChair.shell : chair.shell;
     marker.position.copy(record.p);
     marker.rotation.y = Math.atan2(-record.inward.x, -record.inward.z);
     marker.visible = true;

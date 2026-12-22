@@ -7,6 +7,7 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let event;
 let stadium;
 let section;
+let premiumSection;
 let view = 'overview';
 let price;
 let seatTimer;
@@ -23,14 +24,18 @@ function update(nextView, seat) {
 
   if (view === 'overview') {
     $('view-name').textContent = 'Stadium overview';
-    $('description').textContent = `${event.sections.length} sections · Two seating tiers`;
+    $('description').textContent = `${event.sections.length} sections · Two bowls & centre suite`;
     $('instructions').textContent = touch.matches
       ? 'Drag to orbit · Pinch to zoom · Tap a stand or the ice'
       : 'Drag to orbit · Scroll to zoom · Click a stand or the ice';
     $('section-select').value = '';
   } else if (view === 'section') {
-    $('view-name').textContent = `Section ${section.id} · ${section.tier}`;
-    $('description').textContent = `${count} available seats · Light seats are available`;
+    $('view-name').textContent = section.premium
+      ? `${section.id} · ${section.name} · ${section.tier}`
+      : `Section ${section.id} · ${section.tier}`;
+    $('description').textContent = section.premium
+      ? `${count} available executive seats · Light seats are available`
+      : `${count} available seats · Light seats are available`;
     $('instructions').textContent = touch.matches ? 'Tap any seat to preview its view' : 'Click any seat to preview its view';
     const menu = $('seat');
     menu.replaceChildren(new Option('Row / seat', ''));
@@ -39,7 +44,9 @@ function update(nextView, seat) {
       menu.add(new Option(`Row ${item.row} · Seat ${item.number}${availability}`, item.id));
     }
   } else if (view === 'preview') {
-    $('view-name').textContent = `Seat view · ${section.id}`;
+    $('view-name').textContent = section.premium
+      ? `Premium seat view · ${section.id}`
+      : `Seat view · ${section.id}`;
     const detail = seat.status === 'available' ? price.format(seat.price) : 'Unavailable';
     $('description').textContent = `Row ${seat.row} · Seat ${seat.number} · ${detail}`;
     $('instructions').textContent = 'Drag to look around · Esc to return';
@@ -85,6 +92,7 @@ document.addEventListener('keydown', (input) => {
   if (input.key === 'Escape' && input.target.tagName !== 'SELECT') back();
 });
 $('section-pin').addEventListener('click', () => openSection(event.section, $('section-pin').matches(':focus-visible')));
+$('premium-pin').addEventListener('click', () => openSection(premiumSection, $('premium-pin').matches(':focus-visible')));
 $('section-select').addEventListener('change', (input) => openSection(
   event.sections.find(({ id }) => id === input.target.value), true,
 ));
@@ -99,16 +107,21 @@ async function start() {
     if (!response.ok) throw new Error('Event request failed');
     event = await response.json();
     section = event.section;
+    premiumSection = event.sections.find((item) => item.premium);
     price = new Intl.NumberFormat('en-US', {
       style: 'currency', currency: event.currency, maximumFractionDigits: 0,
     });
     $('event-name').textContent = event.name;
     $('event-date').textContent = event.date;
     $('section-select').add(new Option('Select a section', ''));
+    if (premiumSection) {
+      $('section-select').add(new Option(`★ ${premiumSection.id} · ${premiumSection.name} · ${premiumSection.tier}`, premiumSection.id));
+    }
     for (const item of event.sections) {
+      if (item.premium) continue;
       $('section-select').add(new Option(`${item.id} · ${item.name} · ${item.tier}`, item.id));
     }
-    stadium = createStadium($('scene'), $('section-pin'), event, {
+    stadium = createStadium($('scene'), { sectionPin: $('section-pin'), premiumPin: $('premium-pin') }, event, {
       onSection: openSection,
       onRink: () => update('rink'),
       onSeat: previewSeat,
@@ -121,7 +134,11 @@ async function start() {
           const detail = seat.status === 'available' ? price.format(seat.price) : 'Unavailable';
           tooltip.textContent = `Row ${seat.row} · Seat ${seat.number} · ${detail}`;
         } else {
-          tooltip.textContent = hit.kind === 'rink' ? 'Explore the ice' : `${hit.section.id} · ${hit.section.tier}`;
+          tooltip.textContent = hit.kind === 'rink'
+            ? 'Explore the ice'
+            : hit.section.premium
+              ? `${hit.section.id} · ${hit.section.name} · ${hit.section.tier}`
+              : `${hit.section.id} · ${hit.section.tier}`;
         }
         tooltip.style.left = `${Math.max(115, Math.min(innerWidth - 115, x))}px`;
         tooltip.style.top = `${Math.max(70, y)}px`;

@@ -43,6 +43,29 @@ const sections = Array.from({ length: 48 }, (_, index) => {
   return { id, name: side + ' Stand', tier: upper ? 'Upper tier' : 'Lower tier', sector, seatsPerRow, seats };
 });
 
+const premiumSection = {
+  id: 'VIP1',
+  name: 'Centre Ice Suite',
+  tier: 'Premium seating',
+  premium: true,
+  sector: 18,
+  seatsPerRow: 6,
+  seats: [1, 2].flatMap((row) =>
+    Array.from({ length: 6 }, (_, column) => {
+      const number = column + 1;
+      const unavailable = (row === 1 && number === 2) || (row === 2 && (number === 1 || number === 5));
+      return {
+        id: `VIP1-${row}-${number}`,
+        row,
+        number,
+        physicalRow: row - 1,
+        status: unavailable ? 'unavailable' : 'available',
+        price: row === 1 ? 165 : 145,
+      };
+    })),
+};
+sections.push(premiumSection);
+
 const section = sections.find(({ id }) => id === 'W104');
 const event = {
   venue: 'Meridian Ice Hall',
