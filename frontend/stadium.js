@@ -273,7 +273,7 @@ export function createStadium(container, pin, event, { onSection, onRink, onSeat
   strip(ad, -.55, -.55, 1.1, 1.38);
   strip(concrete, 11.15, 13.05, 7.75, 7.75);
   strip(glass, 13.05, 13.05, 7.75, 9.35);
-  const ceiling = arenaDisplays(scene, stripGeometry(12.61, 12.61, 9.46, 10.02), event);
+  const { ceiling, scoreboard } = arenaDisplays(scene, stripGeometry(12.61, 12.61, 9.46, 10.02), event);
 
   function beam(mat, from, to, width) {
     const center = from.clone().lerp(to, .5);
@@ -439,6 +439,7 @@ export function createStadium(container, pin, event, { onSection, onRink, onSeat
       model.fasteners.visible = model.badges.visible = close;
     }
     ceiling.visible = groundView() && camera.position.y < 21.8;
+    scoreboard.visible = currentView !== 'section';
     renderer.render(scene, camera);
     const projected = pinPoint.clone().project(camera);
     pin.hidden = currentView !== 'overview' || projected.z >= 1 ||

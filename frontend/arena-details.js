@@ -64,23 +64,26 @@ export function arenaDisplays(scene, fascia, event) {
     ink.fillRect(642, 83, 2, 95);
   });
 
+  const scoreboardGroup = new T.Group();
+  scoreboardGroup.name = 'Centre-hung scoreboard';
   const caseMaterial = new T.MeshStandardMaterial({ color: '#111924', roughness: .54, metalness: .22 });
   const screen = new T.MeshBasicMaterial({ map: scoreboard, toneMapped: false });
   const housing = new T.Mesh(new T.BoxGeometry(7.8, 3.45, 7.8), caseMaterial);
   housing.position.set(0, 17.7, 0);
-  scene.add(housing);
+  scoreboardGroup.add(housing);
   const panelsGeometry = new T.PlaneGeometry(7.56, 2.90);
   const bottomTrim = new T.Mesh(new T.BoxGeometry(7.86, .20, 7.86),
     new T.MeshStandardMaterial({ color: '#8b2343', emissive: '#571129', emissiveIntensity: .6 }));
   bottomTrim.position.y = 16.07;
-  scene.add(bottomTrim);
+  scoreboardGroup.add(bottomTrim);
   for (let side = 0; side < 4; side++) {
     const angle = side * Math.PI / 2;
     const face = new T.Mesh(panelsGeometry, screen);
     face.position.set(Math.sin(angle) * 3.916, 17.7, Math.cos(angle) * 3.916);
     face.rotation.y = angle;
-    scene.add(face);
+    scoreboardGroup.add(face);
   }
+  scene.add(scoreboardGroup);
 
   const panels = display(1024, 80, (ink, w, h) => {
     ink.fillStyle = '#0d213a';
@@ -135,5 +138,5 @@ export function arenaDisplays(scene, fascia, event) {
     for (const z of [-2.6, 2.6]) member(steel, x, 21.11, z, .055, 3.5, .055);
   }
   scene.add(ceiling);
-  return ceiling;
+  return { ceiling, scoreboard: scoreboardGroup };
 }
