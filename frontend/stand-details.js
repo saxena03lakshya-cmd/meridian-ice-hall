@@ -2,10 +2,7 @@ import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export const WEST_BAY = 'W104';
-
-function moldedPanel(profile, thickness) {
-  const columns = 8;
+function moldedPanel(profile, thickness, columns) {
   const stride = columns + 1;
   const layer = profile.length * stride;
   const positions = [];
@@ -56,19 +53,24 @@ function mergeParts(parts) {
   return mesh;
 }
 
-export function westBaySeat(reflections) {
-  const pan = moldedPanel([
+export function standSeat(reflections) {
+  const pan = [
     [.410, .375, -.302, .003], [.476, .398, -.277, .012],
     [.497, .406, -.187, .022], [.490, .404, -.048, .030],
     [.468, .421, .106, .026], [.417, .442, .161, .013],
-  ], { y: .036, z: .004 });
-  const back = moldedPanel([
+  ];
+  const back = [
     [.398, .464, .193, .011], [.449, .501, .210, .024],
     [.466, .594, .223, .039], [.486, .703, .231, .046],
     [.477, .815, .255, .035], [.449, .882, .269, .021],
     [.392, .899, .273, .012],
-  ], { y: .004, z: .041 });
+  ];
+  const shell = (columns) => mergeParts([
+    moldedPanel(pan, { y: .036, z: .004 }, columns),
+    moldedPanel(back, { y: .004, z: .041 }, columns),
+  ]);
   const frameParts = [];
+  const distantParts = [];
   const fastenerParts = [];
   for (const side of [-1, 1]) {
     const x = side * .216;
@@ -78,6 +80,10 @@ export function westBaySeat(reflections) {
       new RoundedBoxGeometry(.058, .047, .323, 1, .012).rotateX(-.035).translate(x, .628, .039),
       new RoundedBoxGeometry(.055, .080, .27, 1, .013).translate(x, .364, .086),
     );
+    distantParts.push(
+      new T.BoxGeometry(.039, .60, .062).translate(x, .322, .192),
+      new T.BoxGeometry(.058, .047, .323).translate(x, .628, .039),
+    );
     fastenerParts.push(
       new T.CylinderGeometry(.013, .013, .012, 8).translate(x, .034, .001),
       new T.CylinderGeometry(.013, .013, .012, 8).translate(x, .034, .245),
@@ -85,8 +91,10 @@ export function westBaySeat(reflections) {
     );
   }
   return {
-    shell: mergeParts([pan, back]),
+    shell: shell(8),
+    distantShell: shell(2),
     frame: mergeParts(frameParts),
+    distantFrame: mergeParts(distantParts),
     fasteners: mergeParts(fastenerParts),
     plastic: new T.MeshPhysicalMaterial({
       color: '#ffffff', roughness: .44, clearcoat: .23, clearcoatRoughness: .45,
@@ -101,9 +109,9 @@ export function westBaySeat(reflections) {
   };
 }
 
-export function westBayDetails(scene, records, { bowl, rowProfile, angle, half }) {
+export function addStandAisles(scene, { bowl, rowProfile, sectorWidth, sectors }) {
   const group = new T.Group();
-  group.name = 'W104 | Custom West Stand bay';
+  group.name = 'Stand aisles and handrails';
   scene.add(group);
   const ceramic = new T.MeshStandardMaterial({ color: '#a19a88', roughness: .91 });
   const footing = new T.MeshStandardMaterial({ color: '#3c4350', roughness: .88 });
@@ -135,39 +143,39 @@ export function westBayDetails(scene, records, { bowl, rowProfile, angle, half }
     batch(footing, tube, placement.matrix);
   }
 
-  for (const side of [-1, 1]) {
-    const edge = angle + side * (half + .0085);
-    const yaw = Math.atan2(Math.cos(edge) * .45, Math.sin(edge));
-    const railAngle = edge + side * .006;
-    let previous;
-    for (let row = 0; row <= 10; row++) {
-      const { depth, height } = rowProfile(row);
-      for (const step of [-1, 1]) {
-        const tread = bowl(edge, depth + step * .253, height + .075 + (step === 1 ? .25 : 0));
-        place(ceramic, tread, [.86, .15, .48], yaw);
-        place(nosing, bowl(edge, depth + step * .253 - .213, tread.y + .082), [.88, .014, .043], yaw);
+  for (let sector = 0; sector < sectors; sector++) {
+    const edge = (sector + .5) * sectorWidth;
+    const yaw = Math.atan2(Math.cos(edge) * .68, Math.sin(edge));
+    for (const upper of [false, true]) {
+      let previous;
+      const start = upper ? 11 : 0;
+      const end = upper ? 18 : 10;
+      for (let row = start; row <= end; row++) {
+        const { depth, height } = rowProfile(row);
+        for (const step of [-1, 1]) {
+          const rise = step === 1 && row < end ? .25 : 0;
+          const treadY = height + .075 + rise;
+          place(ceramic, bowl(edge, depth + step * .253, treadY), [.72, .15, .48], yaw);
+          place(nosing, bowl(edge, depth + step * .253 - .213, treadY + .082), [.74, .014, .043], yaw);
+        }
+        const base = bowl(edge, depth + .08, height + .17);
+        const handrail = base.clone().add(new T.Vector3(0, .90, 0));
+        if (previous) rail(previous, handrail);
+        if (row === start || row === end || row % 2 === 0) {
+          rail(base, handrail);
+          place(footing, base, [.11, .058, .11], yaw);
+        }
+        previous = handrail;
+        if (row % 3 === 1) {
+          place(blue, bowl(edge, depth + .018, height + .23), [.33, .085, .07], yaw);
+          place(light, bowl(edge, depth - .020, height + .23), [.24, .042, .018], yaw);
+        }
       }
-      const base = bowl(railAngle, depth + .08, height + .17);
-      const handrail = base.clone().add(new T.Vector3(0, .90, 0));
-      if (previous) rail(previous, handrail);
-      if (row % 2 === 0) {
-        rail(base, handrail);
-        place(footing, base, [.11, .058, .11], yaw);
-      }
-      previous = handrail;
-      if (row % 3 === 1) {
-        const fixture = bowl(edge, depth + .018, height + .23);
-        place(blue, fixture, [.33, .085, .07], yaw);
-        place(light, bowl(edge, depth - .020, height + .23), [.24, .042, .018], yaw);
-      }
+      const depth = upper ? 19.55 : 12.82;
+      const height = upper ? 20.77 : 8.24;
+      place(blue, bowl(edge, depth, height), [.35, .16, .32], yaw);
+      place(light, bowl(edge, depth - .1, height - .09), [.23, .035, .16], yaw);
     }
-
-    const lamp = new T.SpotLight('#ffd3a0', 44, 13, .77, .74, 2);
-    lamp.position.copy(bowl(edge, 12.68, 8.17));
-    lamp.target.position.copy(bowl(edge, 5.3, 4.9));
-    group.add(lamp, lamp.target);
-    place(blue, bowl(edge, 12.82, 8.24), [.35, .16, .32], yaw);
-    place(light, bowl(edge, 12.72, 8.15), [.23, .035, .16], yaw);
   }
 
   for (const [mat, parts] of geometries) {
@@ -178,7 +186,27 @@ export function westBayDetails(scene, records, { bowl, rowProfile, angle, half }
   }
   box.dispose();
   tube.dispose();
+}
 
+export function standAisleLighting(scene, bowl, sectorWidth) {
+  const spots = [-1, 1].map((side) => {
+    const lamp = new T.SpotLight('#ffd3a0', 0, 16, .77, .74, 2);
+    scene.add(lamp, lamp.target);
+    return { side, lamp };
+  });
+  return (section) => {
+    for (const { side, lamp } of spots) {
+      lamp.intensity = section ? 58 : 0;
+      if (!section) continue;
+      const edge = (section.sector + side * .5) * sectorWidth;
+      const upper = section.tier === 'Upper tier';
+      lamp.position.copy(bowl(edge, upper ? 19.38 : 12.68, upper ? 20.62 : 8.17));
+      lamp.target.position.copy(bowl(edge, upper ? 17.1 : 5.3, upper ? 12.6 : 4.9));
+    }
+  };
+}
+
+export function seatBadgeMaterial() {
   const atlas = document.createElement('canvas');
   atlas.width = 1024;
   atlas.height = 128;
@@ -196,7 +224,12 @@ export function westBayDetails(scene, records, { bowl, rowProfile, angle, half }
   }
   const texture = new T.CanvasTexture(atlas);
   texture.colorSpace = T.SRGBColorSpace;
+  return new T.MeshStandardMaterial({ map: texture, roughness: .65 });
+}
+
+export function seatBadges(records, material) {
   const plate = new T.PlaneGeometry(.086, .057);
+  const placement = new T.Object3D();
   const plates = records.map(({ p, inward, seat }) => {
     const geometry = plate.clone();
     const index = seat.number - 1;
@@ -214,8 +247,7 @@ export function westBayDetails(scene, records, { bowl, rowProfile, angle, half }
     return geometry.applyMatrix4(placement.matrix);
   });
   plate.dispose();
-  const badgeMaterial = new T.MeshStandardMaterial({ map: texture, roughness: .65 });
-  const badges = new T.Mesh(mergeParts(plates), badgeMaterial);
+  const badges = new T.Mesh(mergeParts(plates), material);
   badges.receiveShadow = true;
-  group.add(badges);
+  return badges;
 }

@@ -1,8 +1,8 @@
 import * as T from 'three';
 import { createCrowd } from './crowd.js';
 import { addSurroundings } from './surroundings.js';
-import { arenaDisplays, seatFrame, seatReflections, seatShell } from './arena-details.js';
-import { WEST_BAY, westBayDetails, westBaySeat } from './west-bay.js';
+import { arenaDisplays, seatReflections } from './arena-details.js';
+import { addStandAisles, seatBadgeMaterial, seatBadges, standAisleLighting, standSeat } from './stand-details.js';
 import { seatView } from './seat-view.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -111,7 +111,6 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
   const tread = material('#495263');
   const ground = material('#1b2935');
   const grip = material('#212936');
-  const stairEdge = material('#a6a397');
   const exitLamp = new T.MeshBasicMaterial({ color: '#aaffd1' });
   const tunnelWall = material('#464b52');
   const tunnelDark = new T.MeshBasicMaterial({ color: '#0b131e' });
@@ -295,17 +294,6 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
       const half = sector === 6 ? SECTION_HALF : SECTOR_WIDTH * .465;
       strip(tread, depth - .48, depth + .34, y + .017, y + .017, center - half, center + half);
       strip(aisle, depth - .5, depth + .42, y + .035, y + .035, center + SECTOR_WIDTH * .473, center + SECTOR_WIDTH * .527);
-      const aisleAngle = center + SECTOR_WIDTH / 2;
-      radialBlock(stairEdge, aisleAngle, depth - .41, y + .04, .95, .032, .085);
-      if (row % 3 === 1) {
-        radialBlock(grip, aisleAngle, depth, y + .49, .065, .94, .065);
-        radialBlock(ribbon, aisleAngle, depth - .44, y + .095, .21, .045, .036);
-        const nextDepth = depth + ROW_DEPTH * 3;
-        if (row + 3 < 19 && (row < 8 || row >= 11)) {
-          beam(rail, bowl(aisleAngle, depth, y + .96),
-            bowl(aisleAngle, nextDepth, y + .96 + ROW_RISE * 3), .058);
-        }
-      }
       const tunnel = sector !== 6 && sector % 3 === 1 && row >= 8 && row <= 10;
       if (tunnel && row === 10) {
         radialBlock(tunnelDark, center, depth + .22, y + .23, 2.6, 2.1, .25);
@@ -336,46 +324,47 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
     }
   }
 
-  const shell = seatShell();
-  const mounting = seatFrame();
   const reflections = seatReflections(renderer);
-  const westChair = westBaySeat(reflections);
-  const seatMaterial = new T.MeshPhysicalMaterial({
-    color: '#ffffff', roughness: .39, clearcoat: .28, clearcoatRoughness: .43,
-    envMap: reflections, envMapIntensity: .46,
-  });
-  function chairs(records, detailed) {
-    const shells = new T.InstancedMesh(detailed ? westChair.shell : shell,
-      detailed ? westChair.plastic : seatMaterial, records.length);
-    const mounts = new T.InstancedMesh(detailed ? westChair.frame : mounting,
-      detailed ? westChair.finish : grip, records.length);
-    const fasteners = detailed ? new T.InstancedMesh(westChair.fasteners, westChair.zinc, records.length) : null;
+  const chair = standSeat(reflections);
+  const badgeMaterial = seatBadgeMaterial();
+  function chairs(records) {
+    const shells = new T.InstancedMesh(chair.distantShell, chair.plastic, records.length);
+    const mounts = new T.InstancedMesh(chair.distantFrame, chair.finish, records.length);
+    const fasteners = new T.InstancedMesh(chair.fasteners, chair.zinc, records.length);
     records.forEach(({ p, inward, tint }, index) => {
       dummy.position.copy(p);
       dummy.rotation.set(0, Math.atan2(-inward.x, -inward.z), 0);
       dummy.updateMatrix();
       mounts.setMatrixAt(index, dummy.matrix);
-      fasteners?.setMatrixAt(index, dummy.matrix);
+      fasteners.setMatrixAt(index, dummy.matrix);
       shells.setMatrixAt(index, dummy.matrix);
       shells.setColorAt(index, new T.Color(tint));
     });
     shells.castShadow = true;
     shells.receiveShadow = mounts.receiveShadow = true;
-    scene.add(shells, mounts);
-    if (fasteners) scene.add(fasteners);
-    return shells;
+    fasteners.visible = false;
+    scene.add(shells, mounts, fasteners);
+    return { shells, mounts, fasteners };
   }
 
+  addStandAisles(scene, { bowl, rowProfile, sectorWidth: SECTOR_WIDTH, sectors: 24 });
+  const lightAisles = standAisleLighting(scene, bowl, SECTOR_WIDTH);
   const pickMaterial = new T.MeshBasicMaterial({ side: T.DoubleSide });
   const sectionHits = [];
   for (const model of sectionModels.values()) {
     const { section, records } = model;
-    const detailed = section.id === WEST_BAY;
-    model.chairs = chairs(records, detailed);
+    const { shells, mounts, fasteners } = chairs(records);
+    model.chairs = shells;
+    model.mounts = mounts;
+    model.fasteners = fasteners;
+    model.badges = seatBadges(records, badgeMaterial);
+    model.badges.visible = false;
+    scene.add(model.badges);
     model.bySeat = new Map(records.map((record) => [record.seat.id, record]));
     const angle = section.sector * SECTOR_WIDTH;
-    if (detailed) westBayDetails(scene, records, { bowl, rowProfile, angle, half: SECTION_HALF });
     const upper = section.tier === 'Upper tier';
+    model.center = bowl(angle, upper ? 17 : 5, upper ? 12.9 : 5.2);
+    model.detailed = false;
     const shape = upper ? [12.65, 26, 9.8, 19.8] : [-.65, 11.1, 2.45, 8.7];
     const hit = new T.Mesh(stripGeometry(...shape, angle - SECTOR_WIDTH / 2, angle + SECTOR_WIDTH / 2), pickMaterial);
     hit.userData.section = section;
@@ -652,6 +641,17 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
   function render() {
     camera.lookAt(focus);
     camera.updateMatrixWorld();
+    const closeRange = camera.aspect < .75 ? 19 : 24;
+    for (const model of sectionModels.values()) {
+      const distance = closeRange + (model.detailed ? 3 : 0);
+      const active = currentView === 'section' && model.section.id === activeSection.id;
+      const close = active || (groundView() && camera.position.distanceToSquared(model.center) < distance ** 2);
+      if (close === model.detailed) continue;
+      model.detailed = close;
+      model.chairs.geometry = close ? chair.shell : chair.distantShell;
+      model.mounts.geometry = close ? chair.frame : chair.distantFrame;
+      model.fasteners.visible = model.badges.visible = close;
+    }
     renderer.render(scene, camera);
     const projected = pinPoint.clone().project(camera);
     pin.hidden = currentView !== 'overview' || projected.z >= 1 ||
@@ -732,6 +732,7 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
     if (previous === 'section' || previous === 'preview') recolor(activeSection, false);
     activeSection = section;
     currentView = view;
+    lightAisles(view === 'section' || view === 'preview' ? section : null);
     if (view === 'section') recolor(activeSection, true);
     if (view === 'preview') recolor(activeSection, false, seat);
     crowd.group.visible = groundView();
