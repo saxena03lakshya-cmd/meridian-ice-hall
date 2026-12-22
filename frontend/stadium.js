@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { createCrowd } from './crowd.js';
-import { addSurroundings } from './surroundings.js';
+import { addRink } from './rink.js';
 import { arenaDisplays, seatReflections } from './arena-details.js';
 import { addStandAisles, seatBadgeMaterial, seatBadges, standAisleLighting, standSeat } from './stand-details.js';
 import { seatView } from './seat-view.js';
@@ -14,26 +14,24 @@ const SECTOR_WIDTH = TAU / 24;
 const ROW_DEPTH = 1.05;
 const ROW_RISE = .52;
 
-function bowl(angle, depth, y) {
-  // The rounded rectangle gives the pitch clearance at the corners.
-  const power = (value) => Math.sign(value) * Math.abs(value) ** .68;
-  return new T.Vector3(
-    (64 + depth) * power(Math.cos(angle)),
-    y,
-    (45 + depth) * power(Math.sin(angle)),
-  );
-}
-
 function rowProfile(row) {
   const tierGap = row >= 11 ? 2.1 : 0;
   return { depth: row * ROW_DEPTH + tierGap, height: 2.3 + row * ROW_RISE + tierGap };
 }
 
-export function createStadium(container, pin, event, { onSection, onPitch, onSeat, onHover }) {
-  const { sections } = event;
+export function createStadium(container, pin, event, { onSection, onRink, onSeat, onHover }) {
+  const { sections, bowlRadii } = event;
+  function bowl(angle, depth, y) {
+    const power = (value) => Math.sign(value) * Math.abs(value) ** .68;
+    return new T.Vector3(
+      (bowlRadii.x + depth) * power(Math.cos(angle)),
+      y,
+      (bowlRadii.z + depth) * power(Math.sin(angle)),
+    );
+  }
   const renderer = new T.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.65));
-  renderer.setClearColor('#405268');
+  renderer.setClearColor('#080d17');
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
   renderer.shadowMap.enabled = true;
@@ -43,59 +41,10 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
   renderer.shadowMap.needsUpdate = true;
   container.append(renderer.domElement);
   const scene = new T.Scene();
-  scene.fog = new T.FogExp2('#405268', .00235);
-  const sky = new T.Mesh(new T.SphereGeometry(750, 48, 24), new T.ShaderMaterial({
-    side: T.BackSide,
-    depthWrite: false,
-    uniforms: {
-      horizon: { value: new T.Color('#5a6b82') },
-      zenith: { value: new T.Color('#1d2f4d') },
-      dusk: { value: new T.Color('#d0a388') },
-    },
-    vertexShader: [
-      'varying vec3 direction;',
-      'void main() {',
-      '  direction = position;',
-      '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
-      '}',
-    ].join('\n'),
-    fragmentShader: [
-      'varying vec3 direction;',
-      'uniform vec3 horizon;',
-      'uniform vec3 zenith;',
-      'uniform vec3 dusk;',
-      'float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
-      'float noise(vec2 p) {',
-      '  vec2 i = floor(p), f = fract(p);',
-      '  f = f * f * (3.0 - 2.0 * f);',
-      '  return mix(mix(hash(i), hash(i + vec2(1,0)), f.x),',
-      '             mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);',
-      '}',
-      'float clouds(vec2 p) {',
-      '  return noise(p) * 0.54 + noise(p * 2.08 + 7.1) * 0.27',
-      '    + noise(p * 4.13 - 2.3) * 0.13 + noise(p * 8.45) * 0.06;',
-      '}',
-      'void main() {',
-      '  vec3 ray = normalize(direction - cameraPosition);',
-      '  float blend = smoothstep(-0.04, 0.65, ray.y);',
-      '  float west = max(0.0, dot(normalize(vec2(-0.8, -0.6)), ray.xz));',
-      '  float horizonGlow = pow(west, 4.0) * exp(-abs(ray.y - 0.045) * 8.0);',
-      '  vec3 air = mix(mix(horizon, dusk, horizonGlow * 0.78), zenith, blend);',
-      '  float layer = (220.0 - cameraPosition.y) / max(0.045, ray.y);',
-      '  vec2 field = (cameraPosition.xz + ray.xz * layer) * vec2(0.009, 0.016);',
-      '  float cover = smoothstep(0.40, 0.66, clouds(field));',
-      '  float litEdge = smoothstep(-0.09, 0.09, clouds(field - vec2(0.25, 0.06)) - clouds(field));',
-      '  float alpha = cover * smoothstep(0.035, 0.20, ray.y) * 0.88;',
-      '  vec3 cloud = mix(zenith * 0.63, mix(horizon * 0.83, dusk * 0.66, horizonGlow), litEdge);',
-      '  gl_FragColor = vec4(mix(air, cloud, alpha), 1.0);',
-      '  #include <colorspace_fragment>',
-      '}',
-    ].join('\n'),
-  }));
-  scene.add(sky);
+  scene.fog = new T.FogExp2('#0b111c', .0018);
   const camera = new T.PerspectiveCamera(43, 1, .5, 850);
-  scene.add(new T.HemisphereLight('#a9b8ce', '#695a45', .92));
-  const key = new T.DirectionalLight('#b9c6da', .59);
+  scene.add(new T.HemisphereLight('#afc7f3', '#465265', 1.00));
+  const key = new T.DirectionalLight('#b9c6da', .38);
   key.position.set(-70, 105, -50);
   scene.add(key);
 
@@ -106,10 +55,9 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
   const facade = material('#171e24');
   const deck = material('#384052');
   const ribbon = new T.MeshBasicMaterial({ color: '#e6bb76' });
-  const lines = new T.MeshBasicMaterial({ color: '#e8efcf' });
   const rail = material('#b0bfb4');
   const tread = material('#495263');
-  const ground = material('#1b2935');
+  const ground = material('#111725');
   const grip = material('#212936');
   const exitLamp = new T.MeshBasicMaterial({ color: '#aaffd1' });
   const tunnelWall = material('#464b52');
@@ -194,90 +142,8 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
   strip(deck, 18.5, 25, 16.2, 16.2);
   strip(ribbon, 18.5, 18.5, 15.8, 15.98);
 
-  const turfCanvas = document.createElement('canvas');
-  turfCanvas.width = 1024;
-  turfCanvas.height = 640;
-  const turf = turfCanvas.getContext('2d');
-  const pixels = turf.createImageData(turfCanvas.width, turfCanvas.height);
-  let noise = 6481;
-  for (let y = 0; y < turfCanvas.height; y++) {
-    for (let x = 0; x < turfCanvas.width; x++) {
-      noise = (noise * 16807) % 2147483647;
-      const stripe = Math.floor(x / turfCanvas.width * 14) % 2;
-      const grain = (noise / 2147483647 - .5) * 24 + Math.sin(y * .29) * 2;
-      const i = (y * turfCanvas.width + x) * 4;
-      pixels.data[i] = 69 + stripe * 13 + grain;
-      pixels.data[i + 1] = 120 + stripe * 17 + grain;
-      pixels.data[i + 2] = 49 + stripe * 8 + grain;
-      pixels.data[i + 3] = 255;
-    }
-  }
-  turf.putImageData(pixels, 0, 0);
-  const grass = new T.CanvasTexture(turfCanvas);
-  grass.colorSpace = T.SRGBColorSpace;
-  grass.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const lawn = new T.Mesh(new T.PlaneGeometry(105, 68), new T.MeshStandardMaterial({
-    map: grass, roughness: 1, emissive: '#587740', emissiveIntensity: .13,
-  }));
-  lawn.rotation.x = -Math.PI / 2;
-  lawn.position.y = .115;
-  lawn.receiveShadow = true;
-  scene.add(lawn);
-  const runoff = material('#334a36');
-  for (const side of [-1, 1]) {
-    block(runoff, 0, .065, side * 35.5, 111, .02, 3);
-    block(runoff, side * 54, .065, 0, 3, .02, 68);
-  }
-  const track = material('#353d49');
-  const trackLine = material('#737d82');
-  for (const side of [-1, 1]) {
-    block(track, 0, .059, side * 39, 111, .058, 4);
-    block(trackLine, 0, .094, side * 40.72, 110, .015, .06);
-    for (let x = -48; x <= 48; x += 6) {
-      block(trackLine, x, .094, side * 38.3, 1.2, .015, .065);
-    }
-  }
-  function fieldLine(x, z, w, d) {
-    block(lines, x, .13, z, w, .018, d);
-  }
-  function paintArc(x, z, radius, start, end) {
-    const mesh = new T.Mesh(new T.RingGeometry(radius - .08, radius + .08, 64, 1, -end, end - start), lines);
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(x, .148, z);
-    scene.add(mesh);
-  }
-  fieldLine(0, 0, .16, 68);
-  fieldLine(0, -33.9, 105, .16);
-  fieldLine(0, 33.9, 105, .16);
-  paintArc(0, 0, 9.15, 0, TAU);
-  fieldLine(0, 0, .26, .26);
-  for (const side of [-1, 1]) {
-    fieldLine(side * 52.4, 0, .16, 68);
-    for (const [depth, width] of [[16.5, 40.32], [5.5, 18.32]]) {
-      fieldLine(side * (52.4 - depth), 0, .16, width);
-      fieldLine(side * (52.4 - depth / 2), -width / 2, depth, .16);
-      fieldLine(side * (52.4 - depth / 2), width / 2, depth, .16);
-    }
-    fieldLine(side * 41.5, 0, .26, .26);
-    for (const z of [-3.66, 3.66]) block(lines, side * 52.5, 1.22, z, .14, 2.44, .14);
-    block(lines, side * 52.5, 2.44, 0, .14, .14, 7.46);
-    const net = [];
-    for (let i = 0; i <= 24; i++) {
-      const z = -3.66 + i * 7.32 / 24;
-      net.push(side * 52.58, 2.42, z, side * 54.35, .12, z);
-    }
-    for (let i = 0; i <= 9; i++) {
-      const t = i / 9;
-      const x = side * (52.58 + t * 1.77);
-      const y = 2.42 - t * 2.3;
-      net.push(x, y, -3.66, x, y, 3.66);
-    }
-    const mesh = new T.BufferGeometry();
-    mesh.setAttribute('position', new T.Float32BufferAttribute(net, 3));
-    scene.add(new T.LineSegments(mesh, new T.LineBasicMaterial({
-      color: '#e1e9ea', transparent: true, opacity: .42,
-    })));
-  }
+  const reflections = seatReflections(renderer);
+  const rink = addRink(scene, reflections);
 
   const sectionByTier = new Map(sections.map((section) => [
     section.sector + (section.tier === 'Upper tier' ? 24 : 0), section,
@@ -324,7 +190,6 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
     }
   }
 
-  const reflections = seatReflections(renderer);
   const chair = standSeat(reflections);
   const badgeMaterial = seatBadgeMaterial();
   function chairs(records) {
@@ -401,21 +266,6 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
   const ad = new T.MeshBasicMaterial({ color: '#547da0' });
   const roofSeam = material('#65768a');
   const glows = [];
-  const sign = document.createElement('canvas');
-  sign.width = 512;
-  sign.height = 64;
-  const signInk = sign.getContext('2d');
-  signInk.fillStyle = '#16334e';
-  signInk.fillRect(0, 0, 512, 64);
-  signInk.fillStyle = '#a5e4d9';
-  signInk.textAlign = 'center';
-  signInk.textBaseline = 'middle';
-  signInk.font = 'bold 29px sans-serif';
-  signInk.fillText('M E R I D I A N   S T A D I U M', 256, 33);
-  const signMap = new T.CanvasTexture(sign);
-  signMap.colorSpace = T.SRGBColorSpace;
-  const boardGeometry = new T.PlaneGeometry(9.6, .92);
-  const boardMaterial = new T.MeshBasicMaterial({ map: signMap });
   strip(roof, 19.4, 29, 21.6, 18.3);
   strip(steel, 19.4, 19.4, 20.75, 21.6);
   strip(bronze, 28.9, 29, 17.9, 18.4);
@@ -423,7 +273,7 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
   strip(ad, -.55, -.55, 1.1, 1.38);
   strip(concrete, 11.15, 13.05, 7.75, 7.75);
   strip(glass, 13.05, 13.05, 7.75, 9.35);
-  arenaDisplays(scene, stripGeometry(12.61, 12.61, 9.46, 10.02), event);
+  const ceiling = arenaDisplays(scene, stripGeometry(12.61, 12.61, 9.46, 10.02), event);
 
   function beam(mat, from, to, width) {
     const center = from.clone().lerp(to, .5);
@@ -443,79 +293,22 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
     if (bay % 2 === 0) radialBlock(bayLight, angle, 24.15, 5.3, 2.34, 1.32, .14);
   }
 
-  // Benches and their glazing give the opposite touchline a recognizable scale.
-  const shelter = new T.MeshPhysicalMaterial({
-    color: '#8ca8ba', roughness: .33, transparent: true, opacity: .32, depthWrite: false,
-    side: T.DoubleSide,
-  });
-  for (const x of [-18, 18]) {
-    const z = -38.4;
-    block(grip, x, .24, z, 9.8, .23, 1.8);
-    block(shelter, x, 1.29, z - .76, 9.7, 1.9, .045);
-    block(shelter, x, 2.27, z, 9.7, .05, 1.65);
-    for (let bay = -2; bay <= 2; bay++) {
-      const px = x + bay * 2.35;
-      beam(rail, new T.Vector3(px, .36, z - .8), new T.Vector3(px, 2.25, z - .8), .065);
-      beam(rail, new T.Vector3(px, 2.25, z - .8), new T.Vector3(px, 2.25, z + .8), .065);
-    }
-    for (let seat = -4; seat <= 4; seat++) {
-      block(tread, x + seat * .95, .66, z, .71, .14, .56);
-      block(tread, x + seat * .95, .91, z - .24, .71, .50, .11);
+  const benchRail = material('#153456');
+  for (const side of [-1, 1]) {
+    for (const x of [-8.5, 8.5]) {
+      const z = side * 16.75;
+      block(grip, x, .22, z, 11.4, .40, 2.85);
+      block(benchRail, x, 1.11, z + side * 1.31, 11.4, 1.30, .12);
+      for (let seat = -5; seat <= 5; seat++) {
+        block(benchRail, x + seat * .83, .79, z + side * .76, .72, .14, .54);
+      }
     }
   }
-
-  const towerSteel = material('#526778');
-  const towerFrame = material('#2c3c49');
-  const beacon = new T.MeshBasicMaterial({ color: '#ff7053' });
-  const towerCorners = [[-92, -62], [92, -62], [-92, 62], [92, 62]];
-  towerCorners.forEach(([x, z]) => {
-    const top = 39.5;
-    const target = new T.Vector3(Math.sign(x) * 20, .12, Math.sign(z) * 10);
-    const bank = new T.Vector3(x, top, z);
-    const aiming = new T.Object3D();
-    aiming.position.copy(bank);
-    aiming.lookAt(target);
-    const offset = (a, b, c) => new T.Vector3(a, b, c).applyQuaternion(aiming.quaternion).add(bank);
-
-    block(concrete, x, .32, z, 5.2, .64, 5.2);
-    const leg = (corner, level) => {
-      const width = T.MathUtils.lerp(1.96, .62, level / 7);
-      const angle = Math.PI / 4 + corner * Math.PI / 2;
-      return new T.Vector3(x + Math.cos(angle) * width, .55 + level * 5.51, z + Math.sin(angle) * width);
-    };
-    for (let level = 0; level < 7; level++) {
-      for (let corner = 0; corner < 4; corner++) {
-        const next = (corner + 1) % 4;
-        beam(towerSteel, leg(corner, level), leg(corner, level + 1), .21);
-        beam(towerFrame, leg(corner, level + 1), leg(next, level + 1), .14);
-        beam(towerSteel, leg(corner, level), leg(next, level + 1), .10);
-        beam(towerSteel, leg(next, level), leg(corner, level + 1), .10);
-      }
-    }
-
-    const frame = block(towerFrame, x, top, z, 6.2, 2.39, .34);
-    frame.quaternion.copy(aiming.quaternion);
-    for (let row = 0; row < 3; row++) {
-      for (let col = 0; col < 8; col++) {
-        const emitter = offset((col - 3.5) * .72, (row - 1) * .64, .255);
-        const lens = block(lamp, emitter.x, emitter.y, emitter.z, .53, .43, .27);
-        lens.quaternion.copy(aiming.quaternion);
-      }
-    }
-    block(beacon, x, top + 1.33, z, .20, .20, .20);
-    const origin = offset(0, 0, .65);
-    glows.push(origin.x, origin.y, origin.z);
-
-    const flood = new T.SpotLight('#e3edff', 6900, 205, .65, .82, 2);
-    flood.position.copy(origin);
-    flood.target.position.copy(target);
-    scene.add(flood, flood.target);
-  });
 
   // The primary wash follows the inward tilt of the roof-rim lamp banks.
   for (const [index, angle] of [TAU * .125, TAU * .375, TAU * .625, TAU * .875].entries()) {
     const source = bowl(angle, 18.8, 20.1);
-    const flood = new T.SpotLight('#fff1d9', 10400, 161, .92, .81, 2);
+    const flood = new T.SpotLight('#fff1d9', 5800, 135, .83, .83, 2);
     flood.position.copy(source);
     flood.target.position.set(source.x * .19, .15, source.z * .14);
     if (index === 2) {
@@ -551,13 +344,6 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
       lens.quaternion.copy(bracket.quaternion);
     }
     glows.push(light.x * .991, light.y - .055, light.z * .991);
-    if (index % 2 === 0) {
-      const p = bowl(angle, -2.7, 1.14);
-      const board = new T.Mesh(boardGeometry, boardMaterial);
-      board.position.copy(p);
-      board.lookAt(0, p.y, 0);
-      scene.add(board);
-    }
     for (let fin = 0; fin < 3; fin++) {
       const a = angle + (fin - 1) * TAU / 192;
       const rib = bowl(a, 24.18, 9.4);
@@ -583,7 +369,6 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
     map: new T.CanvasTexture(flare), size: 8.1, transparent: true,
     depthWrite: false, blending: T.AdditiveBlending, toneMapped: false,
   })));
-  addSurroundings(scene, block, bowl);
   for (const [mat, transforms] of blocks) {
     const mesh = new T.InstancedMesh(box, mat, transforms.length);
     transforms.forEach((transform, index) => {
@@ -612,11 +397,6 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const ray = new T.Raycaster();
   const pointer = new T.Vector2();
-  const pitchHit = new T.Mesh(new T.PlaneGeometry(105, 68), pickMaterial);
-  pitchHit.rotation.x = -Math.PI / 2;
-  pitchHit.position.y = .115;
-  pitchHit.updateMatrixWorld(true);
-
   let currentView = 'overview';
   let activeSection = sections[0];
   let lookYaw = 0;
@@ -636,7 +416,7 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
 
   function syncCrowd() {
     cancelAnimationFrame(crowdFrame);
-    if ((currentView === 'preview' || currentView === 'pitch') && !reduced.matches && !document.hidden) {
+    if ((currentView === 'preview' || currentView === 'rink') && !reduced.matches && !document.hidden) {
       crowdFrame = requestAnimationFrame(tickCrowd);
     }
   }
@@ -658,6 +438,7 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
       model.mounts.geometry = close ? chair.frame : chair.distantFrame;
       model.fasteners.visible = model.badges.visible = close;
     }
+    ceiling.visible = groundView() && camera.position.y < 21.8;
     renderer.render(scene, camera);
     const projected = pinPoint.clone().project(camera);
     pin.hidden = currentView !== 'overview' || projected.z >= 1 ||
@@ -672,9 +453,9 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
     const narrow = Math.min(camera.aspect, 1);
     if (view === 'overview') {
       const scale = 1 + (1 - narrow) * 1.15;
-      return [new T.Vector3(94, 122, 113).multiplyScalar(scale), new T.Vector3(0, 4, 0)];
+      return [new T.Vector3(61, 89, 80).multiplyScalar(scale), new T.Vector3(0, 4, 0)];
     }
-    if (view === 'pitch') return [new T.Vector3(0, 1.7, 0), new T.Vector3(41, 7.1, 0)];
+    if (view === 'rink') return [new T.Vector3(0, 1.7, 0), new T.Vector3(28, 5.2, 0)];
     const angle = activeSection.sector * SECTOR_WIDTH;
     if (view === 'section') {
       const upper = activeSection.tier === 'Upper tier';
@@ -689,7 +470,7 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
   }
 
   function groundView() {
-    return currentView === 'preview' || currentView === 'pitch';
+    return currentView === 'preview' || currentView === 'rink';
   }
 
   function animate(now) {
@@ -710,7 +491,7 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
 
   function configure() {
     const overview = currentView === 'overview';
-    controls.minDistance = overview ? 117 : 12;
+    controls.minDistance = overview ? 72 : 12;
     controls.maxDistance = overview ? 550 : 90;
     controls.minPolarAngle = .15;
     controls.maxPolarAngle = overview ? 1.07 : 1.2;
@@ -784,10 +565,10 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
       const [hit] = ray.intersectObject(model.chairs);
       if (hit) return { kind: 'seat', seat: model.records[hit.instanceId].seat };
     }
-    const [hit] = ray.intersectObjects([...sectionHits, pitchHit]);
+    const [hit] = ray.intersectObjects([...sectionHits, rink]);
     if (!hit) return null;
-    return hit.object === pitchHit
-      ? { kind: 'pitch' }
+    return hit.object === rink
+      ? { kind: 'rink' }
       : { kind: 'section', section: hit.object.userData.section };
 
   }
@@ -834,7 +615,7 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
     if (!clicked || flight) return;
     const hit = pick(input);
     if (hit?.kind === 'seat') onSeat(hit.seat);
-    else if (hit?.kind === 'pitch') onPitch();
+    else if (hit?.kind === 'rink') onRink();
     else if (hit?.kind === 'section' && (currentView === 'overview' || hit.section !== activeSection)) onSection(hit.section);
   });
   canvas.addEventListener('pointercancel', () => {

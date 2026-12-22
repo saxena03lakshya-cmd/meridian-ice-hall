@@ -3,15 +3,16 @@ import { readFile } from 'node:fs/promises';
 
 const sides = ['North', 'West', 'South', 'East'];
 const sectorWidth = Math.PI / 12;
+const bowlRadii = { x: 36, z: 20.5 };
 
 function seatsInRow(sector, upper) {
   const angle = sector * sectorWidth;
   const half = sector === 6 ? .078 : sectorWidth * .465;
   const depth = upper ? 17 : 5;
   const power = (value) => Math.sign(value) * Math.abs(value) ** .68;
-  const width = (64 + depth) * (power(Math.cos(angle + half)) - power(Math.cos(angle - half)));
-  const length = (45 + depth) * (power(Math.sin(angle + half)) - power(Math.sin(angle - half)));
-  return Math.max(14, Math.min(32, Math.round(Math.hypot(width, length) / .76)));
+  const width = (bowlRadii.x + depth) * (power(Math.cos(angle + half)) - power(Math.cos(angle - half)));
+  const length = (bowlRadii.z + depth) * (power(Math.sin(angle + half)) - power(Math.sin(angle - half)));
+  return Math.max(8, Math.min(32, Math.round(Math.hypot(width, length) / .76)));
 }
 
 const sections = Array.from({ length: 48 }, (_, index) => {
@@ -44,8 +45,9 @@ const sections = Array.from({ length: 48 }, (_, index) => {
 
 const section = sections.find(({ id }) => id === 'W104');
 const event = {
-  venue: 'Meridian Stadium',
-  name: 'Meridian FC vs. Harbour Athletic',
+  venue: 'Meridian Ice Hall',
+  name: 'Meridian Tide vs. Harbour Wolves',
+  bowlRadii,
   date: 'Sat, 12 Jun 2027 · 19:30',
   currency: 'USD',
   section,
@@ -78,5 +80,5 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(Number(process.env.PORT || 4173), '127.0.0.1', () => {
-  console.log('Meridian Stadium running at http://127.0.0.1:' + server.address().port);
+  console.log('Meridian Ice Hall running at http://127.0.0.1:' + server.address().port);
 });

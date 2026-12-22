@@ -25,8 +25,8 @@ function update(nextView, seat) {
     $('view-name').textContent = 'Stadium overview';
     $('description').textContent = `${event.sections.length} sections · Two seating tiers`;
     $('instructions').textContent = touch.matches
-      ? 'Drag to orbit · Pinch to zoom · Tap a stand or the pitch'
-      : 'Drag to orbit · Scroll to zoom · Click a stand or the pitch';
+      ? 'Drag to orbit · Pinch to zoom · Tap a stand or the ice'
+      : 'Drag to orbit · Scroll to zoom · Click a stand or the ice';
     $('section-select').value = '';
   } else if (view === 'section') {
     $('view-name').textContent = `Section ${section.id} · ${section.tier}`;
@@ -44,8 +44,8 @@ function update(nextView, seat) {
     $('description').textContent = `Row ${seat.row} · Seat ${seat.number} · ${detail}`;
     $('instructions').textContent = 'Drag to look around · Esc to return';
   } else {
-    $('view-name').textContent = 'Pitch view';
-    $('description').textContent = 'Meridian Stadium · Centre circle';
+    $('view-name').textContent = 'Rink view';
+    $('description').textContent = event.venue + ' · Centre ice';
     $('instructions').textContent = 'Drag to look around · Esc to return';
   }
   stadium.show(view, section, seat);
@@ -110,7 +110,7 @@ async function start() {
     }
     stadium = createStadium($('scene'), $('section-pin'), event, {
       onSection: openSection,
-      onPitch: () => update('pitch'),
+      onRink: () => update('rink'),
       onSeat: previewSeat,
       onHover(hit, x, y) {
         const tooltip = $('seat-tooltip');
@@ -121,7 +121,7 @@ async function start() {
           const detail = seat.status === 'available' ? price.format(seat.price) : 'Unavailable';
           tooltip.textContent = `Row ${seat.row} · Seat ${seat.number} · ${detail}`;
         } else {
-          tooltip.textContent = hit.kind === 'pitch' ? 'Explore the pitch' : `${hit.section.id} · ${hit.section.tier}`;
+          tooltip.textContent = hit.kind === 'rink' ? 'Explore the ice' : `${hit.section.id} · ${hit.section.tier}`;
         }
         tooltip.style.left = `${Math.max(115, Math.min(innerWidth - 115, x))}px`;
         tooltip.style.top = `${Math.max(70, y)}px`;
