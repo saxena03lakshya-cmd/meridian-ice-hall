@@ -2,6 +2,7 @@ import * as T from 'three';
 import { createCrowd } from './crowd.js';
 import { addSurroundings } from './surroundings.js';
 import { arenaDisplays, seatFrame, seatReflections, seatShell } from './arena-details.js';
+import { WEST_BAY, westBayDetails, westBaySeat } from './west-bay.js';
 import { seatView } from './seat-view.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -337,24 +338,31 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
 
   const shell = seatShell();
   const mounting = seatFrame();
+  const reflections = seatReflections(renderer);
+  const westChair = westBaySeat(reflections);
   const seatMaterial = new T.MeshPhysicalMaterial({
     color: '#ffffff', roughness: .39, clearcoat: .28, clearcoatRoughness: .43,
-    envMap: seatReflections(renderer), envMapIntensity: .46,
+    envMap: reflections, envMapIntensity: .46,
   });
-  function chairs(records) {
-    const shells = new T.InstancedMesh(shell, seatMaterial, records.length);
-    const mounts = new T.InstancedMesh(mounting, grip, records.length);
+  function chairs(records, detailed) {
+    const shells = new T.InstancedMesh(detailed ? westChair.shell : shell,
+      detailed ? westChair.plastic : seatMaterial, records.length);
+    const mounts = new T.InstancedMesh(detailed ? westChair.frame : mounting,
+      detailed ? westChair.finish : grip, records.length);
+    const fasteners = detailed ? new T.InstancedMesh(westChair.fasteners, westChair.zinc, records.length) : null;
     records.forEach(({ p, inward, tint }, index) => {
       dummy.position.copy(p);
       dummy.rotation.set(0, Math.atan2(-inward.x, -inward.z), 0);
       dummy.updateMatrix();
       mounts.setMatrixAt(index, dummy.matrix);
+      fasteners?.setMatrixAt(index, dummy.matrix);
       shells.setMatrixAt(index, dummy.matrix);
       shells.setColorAt(index, new T.Color(tint));
     });
     shells.castShadow = true;
     shells.receiveShadow = mounts.receiveShadow = true;
     scene.add(shells, mounts);
+    if (fasteners) scene.add(fasteners);
     return shells;
   }
 
@@ -362,9 +370,11 @@ export function createStadium(container, pin, event, { onSection, onPitch, onSea
   const sectionHits = [];
   for (const model of sectionModels.values()) {
     const { section, records } = model;
-    model.chairs = chairs(records);
+    const detailed = section.id === WEST_BAY;
+    model.chairs = chairs(records, detailed);
     model.bySeat = new Map(records.map((record) => [record.seat.id, record]));
     const angle = section.sector * SECTOR_WIDTH;
+    if (detailed) westBayDetails(scene, records, { bowl, rowProfile, angle, half: SECTION_HALF });
     const upper = section.tier === 'Upper tier';
     const shape = upper ? [12.65, 26, 9.8, 19.8] : [-.65, 11.1, 2.45, 8.7];
     const hit = new T.Mesh(stripGeometry(...shape, angle - SECTOR_WIDTH / 2, angle + SECTOR_WIDTH / 2), pickMaterial);
